@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Independent Compose preview: local caches and generated assets
+/compose-preview/.gradle/
+/compose-preview/.kotlin/
+/compose-preview/build/
+/compose-preview/kotlin-js-store/
+/compose-preview/local.properties
+/public/compose-preview/

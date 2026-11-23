@@ -12,6 +12,10 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "compose-preview/build/**",
+    "compose-preview/.gradle/**",
+    "compose-preview/.kotlin/**",
+    "public/compose-preview/**",
   ]),
 ]);
 
