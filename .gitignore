@@ -47,3 +47,4 @@ next-env.d.ts
 /compose-preview/kotlin-js-store/
 /compose-preview/local.properties
 /public/compose-preview/
+/compose-preview/src/commonMain/composeResources/font/
