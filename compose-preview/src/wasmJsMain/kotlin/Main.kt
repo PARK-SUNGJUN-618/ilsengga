@@ -4,5 +4,6 @@ import androidx.compose.ui.window.ComposeViewport
 @OptIn(ExperimentalComposeUiApi::class)
 fun main() {
     val state = PreviewState()
-    ComposeViewport { ButtonPreview(state.options) }
+    connectPreview(state)
+    ComposeViewport { ButtonPreview(state.options, ::previewReady) }
 }

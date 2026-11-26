@@ -36,7 +36,7 @@ class PreviewState {
 
 @Composable
 @OptIn(ExperimentalTextApi::class)
-fun ButtonPreview(options: ButtonOptions) {
+fun ButtonPreview(options: ButtonOptions, onReady: () -> Unit) {
     val cjk = Font(Res.font.noto_cjk)
     val emoji = Font(Res.font.noto_emoji)
     val family = remember(cjk) { FontFamily(cjk) }
@@ -46,6 +46,7 @@ fun ButtonPreview(options: ButtonOptions) {
         resolver.preload(FontFamily(emoji))
         resolver.preload(family)
         fontsReady = true
+        onReady()
     }
     MaterialTheme(colorScheme = if (options.theme == "dark") darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
