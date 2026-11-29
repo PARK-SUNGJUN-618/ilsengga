@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 private fun attachTransport(onOptions: (String, Boolean, String) -> Unit): Unit =
     js("window.ilsenggaPreview.attach(onOptions)")
 
