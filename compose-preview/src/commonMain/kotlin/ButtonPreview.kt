@@ -13,11 +13,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 data class ButtonOptions(
-    val text: String = "안녕하세요 · こんにちは 👋",
+    val text: String = "Button",
     val enabled: Boolean = true,
     val theme: String = "light",
 )
@@ -27,12 +26,12 @@ class PreviewState {
 }
 
 @Composable
-fun ButtonPreview(options: ButtonOptions, family: FontFamily) {
+fun ButtonPreview(options: ButtonOptions) {
     MaterialTheme(colorScheme = if (options.theme == "dark") darkColorScheme() else lightColorScheme()) {
         Surface(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Button(onClick = {}, enabled = options.enabled) {
-                    Text(options.text, fontFamily = family)
+                    Text(options.text)
                 }
             }
         }

@@ -1,6 +1,7 @@
 "use client";
 
 import PreviewFrame from "@/app/components/compose/PreviewFrame";
+import { previewText } from "@/lib/compose/preview-text";
 import { defaultButtonOptions } from "@/data/compose/button";
 import { useState } from "react";
 import { MAX_TEXT_LENGTH, type ButtonOptions } from "@/lib/compose/options";
@@ -44,7 +45,10 @@ export default function ButtonPoc() {
         <button type="button" onClick={() => { setOptions({ ...defaultButtonOptions }); setCopyStatus(""); }}
           className="min-h-11 rounded-lg border px-4 text-sm font-medium hover:bg-gray-50">옵션 초기화</button>
       </section>
-      <div className="min-w-0"><PreviewFrame options={options} /></div>
+      <div className="min-w-0">
+        {previewText(options.text) !== options.text && <p role="status">미리보기에서만 영문·숫자·기본 기호 외 문자를 ?로 표시합니다. 코드에는 원문이 유지됩니다.</p>}
+        <PreviewFrame options={{ ...options, text: previewText(options.text) }} />
+      </div>
     </div>
     <section aria-labelledby="code-title" className="min-w-0 rounded-xl border bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
