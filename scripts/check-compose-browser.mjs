@@ -68,6 +68,26 @@ try {
     await until("document.querySelector('[data-preview-phase]')?.dataset.previewPhase === 'applied'");
     metrics.push({ label, ...await evaluate(`(()=>{const f=document.querySelector('iframe').contentWindow;return {readyLabel:document.querySelector('[data-preview-phase]').textContent,iframeReadyMs:f.performance.getEntriesByName('compose-ready')[0]?.startTime,paint:f.performance.getEntriesByType('paint').map(x=>({name:x.name,ms:x.startTime})),resources:f.performance.getEntriesByType('resource').map(x=>({name:x.name,transferBytes:x.transferSize,encodedBytes:x.encodedBodySize,decodedBytes:x.decodedBodySize}))}})()`) });
   };
+  if (process.env.COMPOSE_BENCH) {
+    for (let i = 0; i < 5; i++) {
+      await call("Network.clearBrowserCache");
+      for (const label of ["cold", "warm"]) {
+        await call("Page.navigate", { url: "about:blank" });
+        await until("location.href === 'about:blank'");
+        await call("Page.navigate", { url: base + "/internal/compose-poc" });
+        await measure(label);
+        await screenshot(label + i);
+        metrics.at(-1).captureMs = await evaluate("document.querySelector('iframe').contentWindow.performance.now()");
+      }
+    }
+    await writeFile(path.join(output, "timings.json"), JSON.stringify(metrics));
+    for (const label of ["cold", "warm"]) {
+      const rows = metrics.filter(m => m.label === label);
+      const median = fn => rows.map(fn).sort((a,b) => a-b)[2];
+      console.log(label, median(m => m.iframeReadyMs), median(m => m.captureMs),
+        median(m => m.resources.reduce((sum,r) => sum + r.transferBytes, 0)));
+    }
+  } else {
   await call("Network.clearBrowserCache");
   await call("Page.navigate", { url: base + "/internal/compose-poc" }); await measure("cold");
   await screenshot("light");
@@ -109,6 +129,7 @@ try {
     intentionalFailureErrors: errors.filter(e => e.phase !== "normal"), responses };
   await writeFile(path.join(output, "result.json"), JSON.stringify(result, null, 2));
   console.log(JSON.stringify({ browser: version.product, metrics, copied, iframeNotReloaded: true, wasmFailureCodeGeneration: true, output }, null, 2));
+  }
   await call("Browser.close");
 } finally {
   socket?.close();
