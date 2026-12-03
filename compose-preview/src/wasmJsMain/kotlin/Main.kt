@@ -7,7 +7,7 @@ fun main() {
     val state = PreviewState()
     connectPreview(state)
     ComposeViewport {
-        ButtonPreview(state.options)
+        PreviewRenderer(state.options)
         LaunchedEffect(Unit) {
             withFrameNanos { }
             previewReady()
