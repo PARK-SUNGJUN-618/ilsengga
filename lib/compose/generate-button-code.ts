@@ -12,29 +12,29 @@ export function generateButtonCode(input: ButtonOptions): string {
   const o = copyOptions(input);
   const variant = o.variant ?? "Button";
   const imports = new Set<string>();
-  function use(path:string) {
+  function addImport(path:string) {
     imports.add("import androidx.compose." + path);
     return path.split(".").pop()!;
   }
-  const material = (name:string) => use("material3." + name);
+  const material = (name:string) => addImport("material3." + name);
   const defaults = () => material("ButtonDefaults");
-  const dp = (n:number) => n + "." + use("ui.unit.dp");
-  const color = (s:string) => use("ui.graphics.Color") + "(0x" + s.slice(1).toUpperCase() + ")";
-  use("runtime.Composable");
+  const dp = (n:number) => n + "." + addImport("ui.unit.dp");
+  const color = (s:string) => addImport("ui.graphics.Color") + "(0x" + s.slice(1).toUpperCase() + ")";
+  addImport("runtime.Composable");
   material(variant);
   material("Text");
   const args = ["onClick = onClick"];
   const size = (["width","height"] as const).flatMap(k => o[k] === undefined ? [] :
-    ["." + use("foundation.layout." + k) + "(" + dp(o[k]) + ")"]).join("");
-  if (size) args.push("modifier = " + use("ui.Modifier") + size);
+    ["." + addImport("foundation.layout." + k) + "(" + dp(o[k]) + ")"]).join("");
+  if (size) args.push("modifier = " + addImport("ui.Modifier") + size);
   if (!o.enabled) args.push("enabled = false");
-  if (o.radius !== undefined) args.push("shape = " + use("foundation.shape.RoundedCornerShape") + "(" + dp(o.radius) + ")");
+  if (o.radius !== undefined) args.push("shape = " + addImport("foundation.shape.RoundedCornerShape") + "(" + dp(o.radius) + ")");
   const prefix = variant[0].toLowerCase() + variant.slice(1);
   const overrides = (["containerColor","contentColor","disabledContainerColor","disabledContentColor"] as const)
     .flatMap(k => o[k] ? [k + " = " + color(o[k])] : []);
   if (overrides.length) args.push("colors = " + defaults() + "." + prefix + "Colors(" + overrides.join(", ") + ")");
   if (o.border === "none") args.push("border = null");
-  if (o.border === "custom") args.push("border = " + use("foundation.BorderStroke") + "(" + dp(o.borderWidth!) + ", " + color(o.borderColor!) + ")");
+  if (o.border === "custom") args.push("border = " + addImport("foundation.BorderStroke") + "(" + dp(o.borderWidth!) + ", " + color(o.borderColor!) + ")");
   if (o.flat) args.push("elevation = null");
   if (o.elevation !== undefined) {
     const factory = ["ElevatedButton","FilledTonalButton"].includes(variant) ? prefix : "button";
@@ -42,18 +42,18 @@ export function generateButtonCode(input: ButtonOptions): string {
   }
   if (o.horizontal !== undefined || o.vertical !== undefined) {
     const padding = () => defaults() + (variant === "TextButton" ? ".TextButtonContentPadding" : ".ContentPadding");
-    const h = o.horizontal !== undefined ? dp(o.horizontal) : padding() + ".calculateLeftPadding(" + use("ui.unit.LayoutDirection") + ".Ltr)";
+    const h = o.horizontal !== undefined ? dp(o.horizontal) : padding() + ".calculateLeftPadding(" + addImport("ui.unit.LayoutDirection") + ".Ltr)";
     const v = o.vertical !== undefined ? dp(o.vertical) : padding() + ".calculateTopPadding()";
-    args.push("contentPadding = " + use("foundation.layout.PaddingValues") + "(horizontal = " + h + ", vertical = " + v + ")");
+    args.push("contentPadding = " + addImport("foundation.layout.PaddingValues") + "(horizontal = " + h + ", vertical = " + v + ")");
   }
   const label = ['text = "' + escapeKotlinString(o.text) + '"'];
-  if (o.fontSize) label.push("fontSize = " + o.fontSize + "." + use("ui.unit.sp"));
-  if (o.weight) label.push("fontWeight = " + use("ui.text.font.FontWeight") + "(" + o.weight + ")");
+  if (o.fontSize) label.push("fontSize = " + o.fontSize + "." + addImport("ui.unit.sp"));
+  if (o.weight) label.push("fontWeight = " + addImport("ui.text.font.FontWeight") + "(" + o.weight + ")");
   const body = ["Text(" + label.join(", ") + ")"];
   let helper = "";
   if (o.leading || o.trailing) {
     ["foundation.Canvas","foundation.layout.size","foundation.layout.width","foundation.layout.Spacer","ui.Modifier",
-      "ui.graphics.Color","ui.geometry.Offset","ui.graphics.StrokeCap","ui.unit.Dp"].forEach(use);
+      "ui.graphics.Color","ui.geometry.Offset","ui.graphics.StrokeCap","ui.unit.Dp"].forEach(addImport);
     const tint = o.iconColor ? color(o.iconColor) : material("LocalContentColor") + ".current";
     const iconSize = o.iconSize ? dp(o.iconSize) : defaults() + ".IconSize";
     const gap = o.spacing !== undefined ? dp(o.spacing) : defaults() + ".IconSpacing";
