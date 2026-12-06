@@ -96,6 +96,33 @@ try {
   const wasmBefore = responses.filter(r => r.url.endsWith(".wasm")).length;
   await evaluate(`window.__previewReplies=[];window.addEventListener('message',e=>{if(e.origin===location.origin&&e.source===document.querySelector('iframe').contentWindow){try{window.__previewReplies.push(JSON.parse(e.data))}catch{}}});`);
   const editText = async text => evaluate(`(()=>{const t=document.querySelector('#button-text');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(t,${JSON.stringify(text)});t.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const change = async (id,value) => {
+    await evaluate(`(()=>{
+      window.__previewReplies.length=0;
+      const el=document.getElementById(${JSON.stringify(id)});
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,${JSON.stringify(value)});
+      el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));
+    })()`);
+    await until("window.__previewReplies.some(m=>m.type==='APPLIED')");
+  };
+  await editText("Save 123 + & !?");
+  await evaluate("document.querySelector('#enabled').focus()");
+  for (const type of ["keyDown","keyUp"]) await call("Input.dispatchKeyEvent",{type,key:" ",code:"Space",windowsVirtualKeyCode:32});
+  await until("!document.querySelector('#enabled').checked");
+  await evaluate("document.querySelector('#enabled').click()");
+  for (const variant of ["OutlinedButton","TextButton","FilledTonalButton","ElevatedButton","Button"]) {
+    await change("variant",variant);
+    assert.ok(await evaluate("document.querySelector('pre code').textContent").then(t=>t.includes("    "+variant+"(")));
+    await sleep(200);
+    await screenshot(variant);
+  }
+  await evaluate("document.querySelectorAll('details').forEach(d=>d.open=true)");
+  for(const [id,value] of Object.entries({containerColor:"#126742",weight:"700",fontSize:"20",radius:"6",border:"custom",borderWidth:"3",shadow:"custom",leading:"Add",trailing:"Check",spacing:"10"})) await change(id,value);
+  await sleep(250);
+  await screenshot("custom");
+  await evaluate("document.querySelectorAll('details').forEach(d=>d.open=false)");
+  await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='옵션 초기화').click()");
+  await until("!document.querySelector('pre code').textContent.includes('ButtonGlyph')");
   await editText('변경 완료 · 完了 👋 "$name"');
   await evaluate("document.querySelector('input[type=checkbox]').click();const s=document.querySelector('#preview-theme');s.value='dark';s.dispatchEvent(new Event('change',{bubbles:true}));");
   await until("window.__previewReplies.some(m=>m.type==='APPLIED') && document.querySelector('pre code').textContent.includes('enabled = false')");
@@ -106,6 +133,12 @@ try {
   await call("Page.bringToFront");
   await call("Emulation.setFocusEmulationEnabled", { enabled: true });
   const copied = await evaluate(`(async()=>{const previous=await navigator.clipboard.readText();try{[...document.querySelectorAll('button')].find(b=>b.textContent==='코드 복사').click();await new Promise(r=>setTimeout(r,500));return (await navigator.clipboard.readText()).replaceAll('\\r\\n','\\n')===document.querySelector('pre code').textContent.replaceAll('\\r\\n','\\n');}finally{await navigator.clipboard.writeText(previous)}})()`);
+  assert.ok(await evaluate(`(async()=>{const previous=await navigator.clipboard.readText();try{
+    document.querySelector('section[aria-label="Android Kotlin"] details').open=true;
+    [...document.querySelectorAll("button")].find(b=>b.textContent==="Import 복사").click();
+    await new Promise(r=>setTimeout(r,400));
+    return (await navigator.clipboard.readText()).replaceAll('\\r','')===document.querySelector('details pre').textContent;
+  }finally{await navigator.clipboard.writeText(previous)}})()`));
   assert.ok(copied, "Full code copied through Clipboard API");
   await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='옵션 초기화').click()");
   await until("document.querySelector('#preview-theme').value==='light' && document.querySelector('input[type=checkbox]').checked");
@@ -117,10 +150,13 @@ try {
   assert.ok(responses.filter(r => r.url.endsWith(".wasm")).every(r => r.status === 200 && r.mime === "application/wasm"));
   const scriptResponses = responses.filter(r => r.url.includes("/compose-preview/") && r.url.endsWith(".js"));
   assert.ok(scriptResponses.every(r => (r.status === 200 && /javascript/.test(r.mime)) || r.status === 304), JSON.stringify(scriptResponses));
+  await call("Page.navigate", { url: base + "/" });
+  await until("location.pathname==='/' && document.readyState==='complete'");
+  assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/compose-preview/'))"), false);
   phase = "intentional-wasm-failure";
   await call("Network.setBlockedURLs", { urls: ["*.wasm"] });
   await call("Network.setCacheDisabled", { cacheDisabled: true });
-  await call("Page.reload", { ignoreCache: true });
+  await call("Page.navigate", { url: base + "/internal/compose-poc" });
   await until("document.querySelector('[data-preview-phase]')?.dataset.previewPhase==='error'");
   await editText("코드 생성 유지");
   await until("document.querySelector('pre code').textContent.includes('코드 생성 유지')");
