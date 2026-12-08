@@ -5,6 +5,8 @@
   "scripts": {
     "dev": "next dev -H 127.0.0.1",
     "build": "next build",
+    "compose:local": "node scripts/compose-release.mjs local",
+    "build:release": "node scripts/compose-release.mjs fetch && next build",
     "start": "next start",
     "lint": "eslint"
   },

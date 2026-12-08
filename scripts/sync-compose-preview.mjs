@@ -34,7 +34,7 @@ async function ensureContained(base, directory) {
   if ((await lstat(directory)).isSymbolicLink()) throw new Error("Refusing linked preview path");
 }
 
-export async function syncPreview(projectRoot, mode = "sync") {
+export async function syncPreview(projectRoot, mode = "sync", prepared, version = "") {
   const root = await realpath(projectRoot);
   const target = path.join(root, "public", "compose-preview");
   if (mode === "check-absent") {
@@ -49,7 +49,8 @@ export async function syncPreview(projectRoot, mode = "sync") {
     return { removed: true };
   }
   if (mode !== "sync") throw new Error("Unknown sync mode");
-  const source = path.join(root, "compose-preview", "build", "dist", "wasmJs", "productionExecutable");
+  if (version && !/^v1-[a-f0-9]{64}$/.test(version)) throw new Error("Invalid version");
+  const source = prepared ?? path.join(root, "compose-preview", "build", "dist", "wasmJs", "productionExecutable");
   const relativeSource = path.relative(root, await realpath(source));
   if (relativeSource.startsWith("..") || path.isAbsolute(relativeSource) || (await lstat(source)).isSymbolicLink()) throw new Error("Invalid distribution path");
   const files = await inventory(source), names = Object.keys(files);
@@ -61,8 +62,9 @@ export async function syncPreview(projectRoot, mode = "sync") {
   await ensureContained(root, work);
   const stage = path.join(work, `preview-stage-${randomUUID()}`);
   const backup = path.join(work, `preview-backup-${randomUUID()}`);
-  await cp(source, stage, { recursive: true, errorOnExist: true, force: false });
-  await writeFile(path.join(stage, marker), JSON.stringify({ owner: "ilsengga-compose-poc-v1", files }, null, 2));
+  await cp(source, path.join(stage, version), { recursive: true, errorOnExist: true, force: false });
+  const owned = version ? Object.fromEntries(Object.entries(files).map(([name, meta]) => [version + "/" + name, meta])) : files;
+  await writeFile(path.join(stage, marker), JSON.stringify({ owner: "ilsengga-compose-poc-v1", version, files: owned }, null, 2));
   await verifyOwned(stage);
   let backedUp = false;
   try {
