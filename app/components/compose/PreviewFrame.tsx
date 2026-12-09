@@ -32,7 +32,7 @@ export default function PreviewFrame({ options, component = "button" }: { option
         {status.phase === "loading" ? "미리보기를 준비하고 있습니다…" : status.phase === "error" ? status.message : "미리보기 연결됨"}
         {readyMs !== null && <span className="ml-2">READY: {Math.round(readyMs)}ms</span>}
       </div>
-      <iframe ref={frame} src="/compose-preview/index.html" title={previewRegistry[component].title}
+      <iframe ref={frame} src={process.env.NEXT_PUBLIC_COMPOSE_FRAME} title={previewRegistry[component].title}
         className="h-72 w-full rounded-lg border" />
       {status.phase === "error" && <p className="mt-3 text-sm text-gray-600">미리보기를 사용할 수 없어도 옵션과 코드 생성은 계속 사용할 수 있습니다.</p>}
     </section>

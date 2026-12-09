@@ -17,7 +17,7 @@ function Highlight({ code }: { code:string }) {
       part.startsWith("//") ? "text-slate-400" : /^[A-Z]/.test(part) ? "text-sky-300" : "text-violet-300"}>{part}</span>);
 }
 
-export default function ButtonPoc() {
+export default function ButtonPlayground() {
   const [o,set] = useState<ButtonOptions>(defaultButtonOptions);
   const [drafts,draft] = useState<Record<string,string>>({});
   const [status,notify] = useState("");
