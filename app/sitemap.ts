@@ -4,6 +4,8 @@ import { contentUpdatedAt } from "@/data/japan-life-checklist";
 import { contentUpdatedAt as travelContentUpdatedAt } from "@/data/japan-travel-checklist";
 import { sushiItems } from "@/data/sushi";
 import { SITE_URL } from "@/lib/site";
+import { developerEnabled, updatedAt } from "@/data/developer/tools";
+import { components } from "@/data/developer/compose-components";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticPages: MetadataRoute.Sitemap = [
@@ -61,5 +63,13 @@ export default function sitemap(): MetadataRoute.Sitemap {
     lastModified: new Date(),
   }));
 
-  return [...staticPages, ...sushiPages];
+  const developerPages = developerEnabled ? [
+    { url: SITE_URL + "/developer", lastModified: updatedAt },
+    { url: SITE_URL + "/developer/compose", lastModified: updatedAt },
+    ...components.map(item => ({
+      url: SITE_URL + "/developer/compose/" + item.slug,
+      lastModified: item.updatedAt,
+    })),
+  ] : [];
+  return [...staticPages, ...sushiPages, ...developerPages];
 }

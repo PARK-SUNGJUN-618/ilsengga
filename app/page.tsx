@@ -3,6 +3,7 @@ import Link from "next/link";
 import { SITE_URL } from "@/lib/site";
 import Header from "./components/Header";
 import CategorySection from "./components/CategorySection";
+import { developerEnabled, tools } from "@/data/developer/tools";
 
 const title = "일생가 | 일본 생활·여행 정보와 도구";
 const description =
@@ -130,7 +131,11 @@ const categories = [
 ];
 
 // Keep planned tools in the data, but show only available tools on the home page.
-const visibleCategories = categories
+const visibleCategories = categories.concat(developerEnabled ? [{
+  title: "💻 개발 도구",
+  description: "개발할 때 유용한 도구를 한곳에서 사용해보세요.",
+  tools,
+}] : [])
   .map((category) => ({
     ...category,
     tools: category.tools.filter((tool) => tool.href !== "/coming-soon"),
