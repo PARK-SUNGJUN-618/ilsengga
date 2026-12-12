@@ -74,7 +74,7 @@ try {
       for (const label of ["cold", "warm"]) {
         await call("Page.navigate", { url: "about:blank" });
         await until("location.href === 'about:blank'");
-        await call("Page.navigate", { url: base + "/internal/compose-poc" });
+        await call("Page.navigate", { url: base + "/developer/compose/button" });
         await measure(label);
         await screenshot(label + i);
         metrics.at(-1).captureMs = await evaluate("document.querySelector('iframe').contentWindow.performance.now()");
@@ -89,7 +89,7 @@ try {
     }
   } else {
   await call("Network.clearBrowserCache");
-  await call("Page.navigate", { url: base + "/internal/compose-poc" }); await measure("cold");
+  await call("Page.navigate", { url: base + "/developer/compose/button" }); await measure("cold");
   await screenshot("light");
   await call("Page.reload", { ignoreCache: false }); await measure("warm");
   const timeOrigin = await evaluate("document.querySelector('iframe').contentWindow.performance.timeOrigin");
@@ -150,13 +150,24 @@ try {
   assert.ok(responses.filter(r => r.url.endsWith(".wasm")).every(r => r.status === 200 && r.mime === "application/wasm"));
   const scriptResponses = responses.filter(r => r.url.includes("/compose-preview/") && r.url.endsWith(".js"));
   assert.ok(scriptResponses.every(r => (r.status === 200 && /javascript/.test(r.mime)) || r.status === 304), JSON.stringify(scriptResponses));
+  for (const route of ["/","/tools/salary","/food/sushi","/developer","/developer/compose"]) {
+    await call("Page.navigate",{url:base+route});
+    await until("location.pathname==="+JSON.stringify(route)+" && document.readyState==='complete'");
+    await sleep(300);
+    assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/compose-preview/') || r.name.endsWith('.wasm'))"),false);
+    if (route.startsWith("/developer")) {
+      await screenshot(route.slice(1).replace("/","-"));
+      await call("Input.dispatchKeyEvent",{type:"keyDown",key:"Tab",windowsVirtualKeyCode:9});
+      assert.equal(await evaluate("document.activeElement.tagName"),"A");
+    }
+  }
   await call("Page.navigate", { url: base + "/" });
   await until("location.pathname==='/' && document.readyState==='complete'");
   assert.equal(await evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('/compose-preview/'))"), false);
   phase = "intentional-wasm-failure";
   await call("Network.setBlockedURLs", { urls: ["*.wasm"] });
   await call("Network.setCacheDisabled", { cacheDisabled: true });
-  await call("Page.navigate", { url: base + "/internal/compose-poc" });
+  await call("Page.navigate", { url: base + "/developer/compose/button" });
   await until("document.querySelector('[data-preview-phase]')?.dataset.previewPhase==='error'");
   await editText("코드 생성 유지");
   await until("document.querySelector('pre code').textContent.includes('코드 생성 유지')");
