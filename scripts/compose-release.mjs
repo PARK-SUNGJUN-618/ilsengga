@@ -3,6 +3,8 @@ import { gzipSync, gunzipSync } from "node:zlib";
 import { readFileSync, readdirSync, writeFileSync, mkdirSync, mkdtempSync, lstatSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { syncPreview } from "./sync-compose-preview.mjs";
+import { setTimeout as sleep } from "node:timers/promises";
+import bootstrap from "./compose-release-bootstrap.json" with { type: "json" };
 
 const base = "compose-preview/";
 const build = base + "build/";
@@ -12,7 +14,7 @@ const fixed = ["index.html","preview-bridge.js","ilsengga-compose-preview.js","i
 const wasm = /^[a-f0-9]{20}\.wasm$/;
 const limit = 20 * 1024 ** 2;
 
-function sourceHash() {
+export function sourceHash() {
   const paths = ["build.gradle.kts","settings.gradle.kts","gradle.properties","gradlew","gradlew.bat",
     ...["gradle","src"].flatMap(dir => readdirSync(base+dir,{recursive:true,withFileTypes:true})
       .filter(e=>e.isFile()).map(e=>(e.parentPath+"/"+e.name).replaceAll("\\","/").slice(base.length)))];
@@ -56,25 +58,79 @@ export function pack() {
   return gzipSync(JSON.stringify({source:sourceHash(),files}));
 }
 
-async function download(digest) {
-  const url = "https://github.com/PARK-SUNGJUN-618/ilsengga/releases/download/compose-"+digest+"/preview.json.gz";
-  const response = await fetch(url,{signal:AbortSignal.timeout(90000)});
-  if (!response.ok || !response.url.startsWith("https://")) throw Error("Release unavailable: "+response.status);
+export const repository = "PARK-SUNGJUN-618/ilsengga";
+export function releaseTag(source = sourceHash()) {
+  if (!/^[a-f0-9]{64}$/.test(source)) throw Error("Invalid source fingerprint");
+  return bootstrap[source] ? "compose-"+bootstrap[source] : "compose-src-"+source;
+}
+
+function parseDigest(checksum, pin) {
+  const digest = /^([a-f0-9]{64})  preview\.json\.gz\r?\n?$/.exec(checksum.toString())?.[1];
+  if (!digest || (pin && digest !== pin)) throw Error("Invalid release SHA-256");
+  return digest;
+}
+
+export function verifyCandidate(bytes, checksum, pin) {
+  const digest = parseDigest(checksum,pin);
+  return {digest, files: unpack(bytes,digest)};
+}
+
+async function download(tag, name, timeout = 90000) {
+  const url = "https://github.com/"+repository+"/releases/download/"+tag+"/"+name;
+  const response = await fetch(url,{signal:AbortSignal.timeout(timeout)});
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw Object.assign(Error(name+" HTTP "+response.status), {status:response.status});
+  }
+  if (!response.url.startsWith("https://")) throw Error("Invalid release URL");
   const chunks = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
-    if (size > limit) throw Error("Oversized release");
+    if (size > (name==="preview.sha256" ? 128 : limit)) throw Error("Oversized release");
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
 }
 
+export async function resolveRelease({get=download, now=()=>performance.now(), wait=sleep,
+  maxWait=600000}={}) {
+  const source = sourceHash();
+  const tag = releaseTag(source);
+  const remaining = () => Math.ceil(maxWait - (now() - start));
+  const start = now();
+  let delay = 10000;
+  let lastError;
+  console.log("Compose source", source, "release", tag);
+  while (remaining() > 0) {
+    try {
+      const checksum = await get(tag,"preview.sha256",Math.min(90000,remaining()));
+      parseDigest(checksum,bootstrap[source]);
+      if (remaining() <= 0) break;
+      const bytes = await get(tag,"preview.json.gz",Math.min(90000,remaining()));
+      if (remaining() <= 0) break;
+      return verifyCandidate(bytes,checksum,bootstrap[source]);
+    } catch (error) {
+      if (![404,408,429,500,502,503,504].includes(error.status) &&
+          error.name !== "TimeoutError" && !(error instanceof TypeError && error.cause)) throw error;
+      lastError = error;
+      console.warn("Waiting for",tag,error.message);
+      await wait(Math.max(0,Math.min(delay,remaining())));
+      delay = Math.min(30000,delay+10000);
+    }
+  }
+  throw Error("Timed out waiting for "+tag+". Check Prepare Compose release in GitHub Actions, rerun the failed job and redeploy this commit in Vercel.", {cause:lastError});
+}
+
 async function main(mode) {
-  if (!["pack","local","fetch"].includes(mode)) throw Error("Expected pack, local or fetch");
+  if (mode==="resolve") {
+    const {files,digest} = await resolveRelease();
+    return install(files,digest);
+  }
+  if (!["pack","local","fetch"].includes(mode)) throw Error("Expected pack, local, resolve or fetch");
   const pin = process.env.COMPOSE_RELEASE_SHA256;
   if (mode==="fetch" && !/^[a-f0-9]{64}$/.test(pin ?? "")) throw Error("Missing or invalid COMPOSE_RELEASE_SHA256");
-  const bytes = mode==="fetch" ? await download(pin) : pack();
+  const bytes = mode==="fetch" ? await download("compose-"+pin,"preview.json.gz") : pack();
   const digest = mode==="fetch" ? pin : sha(bytes);
   const files = unpack(bytes,digest);
   mkdirSync(build,{recursive:true});
@@ -85,6 +141,12 @@ async function main(mode) {
     writeFileSync(build+"preview.sha256",digest+"  preview.json.gz\n");
     return;
   }
+  return install(files,digest);
+}
+
+async function install(files,digest) {
+  mkdirSync(build,{recursive:true});
+  console.log("Installing verified Compose SHA-256",digest);
   const stage = mkdtempSync(build+"validated-");
   for (const [name,data] of files) writeFileSync(stage+"/"+name,data,{flag:"wx"});
   console.log(await syncPreview(process.cwd(),"sync",stage,"v1-"+digest));
