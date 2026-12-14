@@ -111,39 +111,29 @@ node --experimental-strip-types --test lib/*.test.mjs lib/compose/*.test.mjs scr
 
 서버를 종료하고 node scripts/sync-compose-preview.mjs --remove 실행 후 다시 일반 빌드하고 서버를 시작하면 node scripts/check-developer-pages.mjs --hidden 으로 최초 배포 상태를 검사할 수 있습니다. 기존 sync의 무인자 모드는 구형 고정 경로용이므로 공개 준비에는 사용하지 마세요.
 
-## 최초 공개 순서
+## 자동 배포
 
-1. Vercel 기존 Build Command가 기본 Next 빌드 또는 npm run build인지 확인합니다. COMPOSE_RELEASE_SHA256이 없는 상태에서 먼저 검토한 코드를 main에 반영합니다. 자동 배포는 비공개 상태로 끝납니다.
-2. GitHub Actions에서 Prepare Compose release → Run workflow → main을 선택합니다. workflow_dispatch만 사용하며 push 자체로 실행되지 않습니다. JDK 25, Gradle Wrapper, Gradle 캐시를 사용해 빌드한 뒤 검증된 compose-candidate를 임시 보관합니다. contents 권한은 read이며 Release 생성이나 배포는 하지 않습니다.
-3. 실행 기록의 전체 커밋 SHA를 확인합니다. Actions의 compose-candidate ZIP을 받아 빈 폴더에 풉니다. 아래 명령은 해당 폴더에서 실행합니다. GitHub CLI 인증과 저장소 쓰기 권한이 필요합니다. 로컬에서 별도로 만든 압축 파일의 해시를 대신 쓰지 마세요.
+Vercel의 Git 연동과 기본 프로젝트 설정을 유지합니다. Dashboard에 COMPOSE_RELEASE_SHA256을 등록하지 않습니다. vercel.json의 npm run build:vercel은 Release 검증과 설치에 성공해야 next build를 실행합니다.
 
-```powershell
-$repo = "PARK-SUNGJUN-618/ilsengga"
-$commit = Read-Host "Actions run commit SHA"
-$digest = (Get-FileHash -Algorithm SHA256 -LiteralPath .\preview.json.gz).Hash.ToLowerInvariant()
-if ((Get-Content .\preview.sha256 -Raw).Trim() -ne "$digest  preview.json.gz") { throw "Checksum mismatch" }
-gh release create "compose-$digest" .\preview.json.gz .\preview.sha256 --repo $repo --target $commit --title "Compose $digest" --notes "Source $commit" --latest=false
-$digest
-```
+1. main push마다 Prepare Compose release가 Node 24에서 소스 지문을 계산합니다. 경로 필터 없이 Vercel과 같은 sourceHash()를 사용합니다. compose-preview 아래 Gradle 설정 3개, gradlew, gradlew.bat, gradle/ 및 src/ 전체가 입력입니다. 새 빌드 입력이나 도구 버전이 결과를 바꾸면 지문에도 반영하세요.
+2. 동일 지문의 게시 작업은 직렬화합니다. Node 22에서 기존 Release가 확인되면 파일을 검증하고 Gradle을 건너뜁니다. 최초 Linux Release는 scripts/compose-release-bootstrap.json으로 SHA-256을 고정합니다.
+3. 새 지문이면 JDK 25와 Gradle로 빌드합니다. compose-src-<소스 지문> 태그의 Draft에 preview.json.gz와 preview.sha256을 올리고 GitHub가 반환한 크기와 digest를 검사한 후 공개합니다. 익명 다운로드도 재검증합니다. 기존 공개 파일은 수정하지 않습니다.
+4. Vercel은 해당 지문의 파일만 최대 10분 기다립니다. 임시 오류는 10초, 20초, 이후 30초 간격으로 재시도합니다. 체크섬, 소스, Wasm, HTML 검증 실패 시 배포를 중단합니다. 자동 커밋, Deploy Hook, 별도 PAT는 사용하지 않습니다.
 
-4. 공개 Release가 생성된 뒤 동일 소스의 깨끗한 프로젝트 루트에서 아래 명령으로 공개 다운로드, SHA-256, 소스 일치, 파일 목록과 Wasm 검증을 수행합니다. 토큰 없는 다운로드가 성공해야 합니다.
+게시 권한은 원본 저장소 main 작업에 한정합니다. 새 Release의 체크섬은 파일과 같은 출처이므로 저장소 쓰기 권한을 제한하고 가능하면 Immutable Releases를 사용하세요. GitHub Actions 정책에서 GITHUB_TOKEN의 contents 쓰기를 금지한 경우 게시할 수 없습니다.
 
-```powershell
-$env:COMPOSE_RELEASE_SHA256 = $digest
-npm run build:release
-npm run start -- -p 3001
-```
+### 최초 Preview
 
-5. 로컬 공개 검사가 통과한 뒤 Vercel 프로젝트 Settings → Environment Variables에서 COMPOSE_RELEASE_SHA256에 64자리 소문자 해시만 입력합니다. Preview와 Production 모두 준비한 뒤 Build and Deployment에서 Build Command를 npm run build:release로 지정합니다. 두 설정 사이에는 배포하지 마세요. Preview에서 동일 커밋을 먼저 검증한 뒤 해당 커밋을 Production으로 재배포합니다. 기존 Git 연동은 유지합니다. 공개 GitHub Release에는 별도 토큰이 필요 없습니다.
-6. 원격에서 경로·메타데이터·압축·캐시·오류 처리를 다시 확인합니다. 실제 프로젝트 플랜별 빌드 및 전송 한도를 확인하세요. Vercel에서는 Gradle과 JDK가 필요하지 않습니다.
+feature/compose-release-automation 브랜치를 push하면 읽기 전용 테스트와 Vercel Preview가 실행됩니다. 기존 Release를 재사용합니다. Vercel 로그에서 Node 24, 소스 지문, 설치 SHA-256과 /developer, /developer/compose, /developer/compose/button을 확인합니다. Preview에서 실제 렌더링과 일반 페이지 네트워크를 검사한 뒤 승인된 경우에만 main에 반영합니다.
 
-## 버전 교체와 복구
+다른 브랜치에서 새로운 Wasm 소스를 변경하면 공개 Release가 준비되기 전까지 Preview는 실패합니다. 신규 게시의 원격 사전 검증은 별도로 승인된 신뢰 브랜치 정책이나 격리 저장소가 필요합니다. 로컬에서는 node --test scripts/compose-publish.test.mjs로 모의 API를 검사합니다.
 
-고정 주소는 github.com/PARK-SUNGJUN-618/ilsengga/releases/download/compose-<sha256>/preview.json.gz 입니다. 압축된 JSON에 파일별 base64와 소스 지문을 담습니다. 소스 지문은 Gradle 설정, Wrapper와 src의 파일명·내용을 기준으로 하며 텍스트 개행을 통일합니다. 소스맵 제외, 파일명 6개 허용, 다운로드 20MiB, 해제 JSON 32MiB, 실행 파일 합계 20MiB 제한은 프로젝트 자체 정책입니다. 이 한도는 호스팅 플랜과 별개입니다.
+### 장애 복구
 
-다음 Wasm 변경은 main 병합 전에 별도 브랜치에서 수동 워크플로를 실행하고 새 Release부터 준비합니다. 이전 pin과 새 소스가 일치하지 않는 Preview 빌드는 실패할 수 있습니다. Preview pin을 새 값으로 바꾸고 재검증한 후 다른 push를 잠시 멈춘 상태에서 Production pin 변경과 main 병합을 순서대로 진행합니다. 일반 데이터 변경은 기존 Release를 재사용합니다. 기존 해시의 파일은 교체하지 않습니다.
-
-이전 페이지에서 이미 실행 중인 iframe은 계속 사용할 수 있지만 새 배포에 이전 버전 경로가 남지 않습니다. 늦게 요청한 파일이 404이면 새로고침으로 최신 페이지를 받습니다. 코드 생성은 미리보기 오류 중에도 유지됩니다. 새 빌드 실패 시 기존 정상 배포를 유지하고, 공개 후 문제가 생기면 Vercel에서 이전 정상 배포로 롤백한 뒤 소스와 pin을 함께 복구합니다.
+- GitHub Actions에서 실패한 실행의 커밋과 지문을 확인하고 원인을 해결한 뒤 Re-run failed jobs를 실행합니다. 현재 main은 Run workflow로도 다시 확인할 수 있습니다.
+- 업로드 중단 시 Releases에서 미완성 Draft와 태그를 조사하세요. 자동화는 기존 파일을 덮어쓰지 않습니다. 공개된 파일이 손상되었다면 검증된 이전 배포를 유지하고 수정된 소스 지문으로 새 Release를 만드세요.
+- 10분 초과 또는 공개 직후 다운로드 실패 시 파일 2개와 지문 일치를 확인한 후 Vercel Deployments에서 해당 커밋을 Redeploy합니다. 더 최신 배포가 있으면 오래된 커밋을 Production으로 승격하지 마세요. 실패한 빌드는 기존 Production을 교체하지 않습니다.
+- 로컬 재현은 npm run build:vercel을 사용합니다. 기존 compose-<SHA-256> 형식만 Git Bash에서 COMPOSE_RELEASE_SHA256=<실제 해시> npm run build:release로 검사할 수 있습니다. 일반 npm run build는 다운로드하지 않습니다.
 
 ## 2026-12-13 로컬 검증
 

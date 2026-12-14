@@ -1,29 +1,61 @@
 name: Prepare Compose release
 on:
+  push:
+    branches: [main, feature/compose-release-automation]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    outputs:
+      source: ${{ steps.hash.outputs.source }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - id: hash
+        run: |
+          node --input-type=module -e "import {sourceHash} from './scripts/compose-release.mjs'; console.log('source='+sourceHash())" >> "$GITHUB_OUTPUT"
+      - run: node --test scripts/compose-release.test.mjs scripts/compose-publish.test.mjs
+
   prepare:
+    if: github.ref == 'refs/heads/main' && github.repository == 'PARK-SUNGJUN-618/ilsengga'
+    needs: fingerprint
+    concurrency:
+      group: compose-${{ needs.fingerprint.outputs.source }}
+      cancel-in-progress: false
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22.17.0
+      - id: release
+        run: node scripts/compose-publish.mjs check
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/setup-java@v4
+        if: steps.release.outputs.exists == 'false'
         with:
           distribution: temurin
           java-version: '25'
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.release.outputs.exists == 'false'
       - run: bash compose-preview/gradlew -p compose-preview wasmJsBrowserDistribution --build-cache
+        if: steps.release.outputs.exists == 'false'
       - run: node scripts/compose-release.mjs pack
-      - run: node --test scripts/compose-release.test.mjs
-      - uses: actions/upload-artifact@v4
-        with:
-          name: compose-candidate
-          if-no-files-found: error
-          path: |
-            compose-preview/build/preview.json.gz
-            compose-preview/build/preview.sha256
+        if: steps.release.outputs.exists == 'false'
+      - run: node --test scripts/compose-release.test.mjs scripts/compose-publish.test.mjs
+      - run: node scripts/compose-publish.mjs publish
+        if: steps.release.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}

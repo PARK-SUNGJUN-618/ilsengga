@@ -116,6 +116,10 @@ npm run build
 npm run start
 ```
 
+### Compose 자동 배포
+
+Vercel은 `vercel.json`에 지정한 `npm run build:vercel`을 실행합니다. 최초 Preview와 장애 복구 절차는 [Compose 배포 안내](compose-preview/README.md#자동-배포)를 참고하세요.
+
 ### 린트 검사
 
 ```bash

@@ -7,6 +7,7 @@
     "build": "next build",
     "compose:local": "node scripts/compose-release.mjs local",
     "build:release": "node scripts/compose-release.mjs fetch && next build",
+    "build:vercel": "node scripts/compose-release.mjs resolve && next build",
     "start": "next start",
     "lint": "eslint"
   },
